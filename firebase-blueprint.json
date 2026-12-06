@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "BusinessOrganization": {
+      "title": "BusinessOrganization",
+      "description": "Verified Google Workspace enterprise organization workspace.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "domain": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "domain", "displayName", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "OrganizationMember": {
+      "title": "OrganizationMember",
+      "description": "Non-PII membership record tying a verified business user to their organization.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizationDomain": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["member"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "organizationDomain", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Strictly isolated PII document containing the signed-in business user's corporate email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "organizationDomain": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "organizationDomain", "displayName", "createdAt", "updatedAt"]
+    },
+    "DispatchRecord": {
+      "title": "DispatchRecord",
+      "description": "Enterprise A2A agent dispatch record with Stripe escrow reference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizationDomain": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "objective": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "vertical": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "state": {
+          "type": "string",
+          "enum": ["submitted", "matched", "working", "input-required", "completed", "failed", "canceled"]
+        },
+        "slaTier": { "type": "string", "enum": ["standard", "priority", "mission-critical"] },
+        "primaryAgentId": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "primaryAgentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "escrowUsd": { "type": "number" },
+        "platformFeeUsd": { "type": "number" },
+        "providerPayoutUsd": { "type": "number" },
+        "progressPct": { "type": "number" },
+        "stripePaymentIntentId": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "stripePaymentStatus": {
+          "type": "string",
+          "enum": ["unconfigured", "requires_payment_method", "requires_capture", "succeeded", "canceled"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "organizationDomain",
+        "createdByUid",
+        "title",
+        "objective",
+        "vertical",
+        "state",
+        "slaTier",
+        "primaryAgentId",
+        "primaryAgentName",
+        "escrowUsd",
+        "platformFeeUsd",
+        "providerPayoutUsd",
+        "progressPct",
+        "stripePaymentIntentId",
+        "stripePaymentStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StripePaymentRecord": {
+      "title": "StripePaymentRecord",
+      "description": "Stripe escrow payment, checkout top-up, or Connect payout ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizationDomain": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dispatchId": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "provider": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["escrow_intent", "checkout_topup", "connect_payout"] },
+        "stripeObjectId": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "enum": ["requires_capture", "requires_payment_method", "succeeded", "canceled", "pending"]
+        },
+        "amountCents": { "type": "number" },
+        "platformFeeCents": { "type": "number" },
+        "providerPayoutCents": { "type": "number" },
+        "currency": { "type": "string", "enum": ["usd"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "organizationDomain",
+        "createdByUid",
+        "dispatchId",
+        "agentName",
+        "provider",
+        "type",
+        "stripeObjectId",
+        "status",
+        "amountCents",
+        "platformFeeCents",
+        "providerPayoutCents",
+        "currency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MicropaymentReceipt": {
+      "title": "MicropaymentReceipt",
+      "description": "Immutable HTTP 402 pay-per-call settlement receipt for MPP and x402 agent tool calls.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizationDomain": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "protocol": { "type": "string", "enum": ["MPP", "x402"] },
+        "rail": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "network": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "agentId": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "agentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "mcpServerSlug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "toolName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "amountUsd": { "type": "number" },
+        "atomicUnits": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "asset": { "type": "string", "enum": ["USDC", "USD", "SAT"] },
+        "status": { "type": "string", "enum": ["settled", "rejected"] },
+        "challengeId": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "transactionRef": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "latencyMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "organizationDomain",
+        "createdByUid",
+        "protocol",
+        "rail",
+        "network",
+        "agentId",
+        "agentName",
+        "mcpServerSlug",
+        "toolName",
+        "amountUsd",
+        "atomicUnits",
+        "asset",
+        "status",
+        "challengeId",
+        "transactionRef",
+        "latencyMs",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/BusinessOrganization" },
+      "description": "Verified business domain workspace root document."
+    },
+    "/organizations/{orgId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/OrganizationMember" },
+      "description": "Verified business members belonging to the organization (non-PII)."
+    },
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Strictly owner-isolated PII profile storing corporate email."
+    },
+    "/organizations/{orgId}/dispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/DispatchRecord" },
+      "description": "Persisted enterprise AI agent dispatches scoped to the business organization."
+    },
+    "/organizations/{orgId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/StripePaymentRecord" },
+      "description": "Stripe escrow intents, checkout sessions, and settlement audit records."
+    },
+    "/organizations/{orgId}/micropayments/{receiptId}": {
+      "schema": { "$ref": "#/entities/MicropaymentReceipt" },
+      "description": "Immutable HTTP 402 pay-per-call receipts for MPP and x402 agent tool calls."
+    }
+  }
+}

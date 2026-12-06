@@ -1,0 +1,8 @@
+{
+  "name": "Relay — Enterprise AI Agent Dispatch & Marketplace",
+  "description": "Vertical AI Agent Marketplace and on-demand orchestration control plane built on A2A and MCP protocols for scalable enterprise multi-agent deployments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

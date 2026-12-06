@@ -1,0 +1,410 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Strict Google Business Account enforcement:
+    // Requires verified corporate email and blocks personal consumer domains.
+    function isBusinessAccount() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 5
+        && request.auth.token.email.size() <= 254
+        && request.auth.token.email.lower().matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && !request.auth.token.email.lower().matches('^[^@]+@(gmail\\.com|googlemail\\.com|yahoo\\.com|ymail\\.com|outlook\\.com|hotmail\\.com|live\\.com|msn\\.com|icloud\\.com|me\\.com|mac\\.com|aol\\.com|proton\\.me|protonmail\\.com|pm\\.me|zoho\\.com|gmx\\.com|mail\\.com|fastmail\\.com|hey\\.com|tutanota\\.com|tuta\\.io)$');
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function authEmailDomain() {
+      return authEmailLower().split('@')[1];
+    }
+
+    function isOrgMember(orgId) {
+      return exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/organizations/$(orgId)).data.domain == authEmailDomain();
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (called on both create and update)
+    // -------------------------------------------------------------------------
+    function isValidBusinessOrganization(data) {
+      return data.keys().hasAll(['orgId', 'domain', 'displayName', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'domain', 'displayName', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && data.domain is string && data.domain.size() >= 4 && data.domain.size() <= 128
+        && data.domain == authEmailDomain()
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganizationMember(data) {
+      return data.keys().hasAll(['uid', 'organizationDomain', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'organizationDomain', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.organizationDomain is string && data.organizationDomain.size() >= 4 && data.organizationDomain.size() <= 128
+        && data.organizationDomain == authEmailDomain()
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role is string && data.role == 'member'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'organizationDomain', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'organizationDomain', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254 && data.email.lower() == authEmailLower()
+        && data.organizationDomain is string && data.organizationDomain.size() >= 4 && data.organizationDomain.size() <= 128
+        && data.organizationDomain == authEmailDomain()
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDispatchRecord(data) {
+      return data.keys().hasAll([
+          'id', 'organizationDomain', 'createdByUid', 'title', 'objective',
+          'vertical', 'state', 'slaTier', 'primaryAgentId', 'primaryAgentName',
+          'escrowUsd', 'platformFeeUsd', 'providerPayoutUsd', 'progressPct',
+          'stripePaymentIntentId', 'stripePaymentStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'organizationDomain', 'createdByUid', 'title', 'objective',
+          'vertical', 'state', 'slaTier', 'primaryAgentId', 'primaryAgentName',
+          'escrowUsd', 'platformFeeUsd', 'providerPayoutUsd', 'progressPct',
+          'stripePaymentIntentId', 'stripePaymentStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.organizationDomain is string && data.organizationDomain.size() >= 4 && data.organizationDomain.size() <= 128
+        && data.organizationDomain == authEmailDomain()
+        && data.createdByUid is string && data.createdByUid == request.auth.uid && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 160
+        && data.objective is string && data.objective.size() >= 10 && data.objective.size() <= 1200
+        && data.vertical is string && data.vertical.size() >= 2 && data.vertical.size() <= 80
+        && data.state is string && data.state in ['submitted', 'matched', 'working', 'input-required', 'completed', 'failed', 'canceled']
+        && data.slaTier is string && data.slaTier in ['standard', 'priority', 'mission-critical']
+        && isValidId(data.primaryAgentId)
+        && data.primaryAgentName is string && data.primaryAgentName.size() >= 2 && data.primaryAgentName.size() <= 120
+        && data.escrowUsd is number && data.escrowUsd >= 10 && data.escrowUsd <= 50000
+        && data.platformFeeUsd is number && data.platformFeeUsd >= 0 && data.platformFeeUsd <= 50000
+        && data.providerPayoutUsd is number && data.providerPayoutUsd >= 0 && data.providerPayoutUsd <= 50000
+        && data.progressPct is number && data.progressPct >= 0 && data.progressPct <= 100
+        && data.stripePaymentIntentId is string && data.stripePaymentIntentId.size() <= 120
+        && data.stripePaymentStatus is string && data.stripePaymentStatus in ['unconfigured', 'requires_payment_method', 'requires_capture', 'succeeded', 'canceled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStripePaymentRecord(data) {
+      return data.keys().hasAll([
+          'id', 'organizationDomain', 'createdByUid', 'dispatchId', 'agentName',
+          'provider', 'type', 'stripeObjectId', 'status', 'amountCents',
+          'platformFeeCents', 'providerPayoutCents', 'currency', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'organizationDomain', 'createdByUid', 'dispatchId', 'agentName',
+          'provider', 'type', 'stripeObjectId', 'status', 'amountCents',
+          'platformFeeCents', 'providerPayoutCents', 'currency', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.organizationDomain is string && data.organizationDomain.size() >= 4 && data.organizationDomain.size() <= 128
+        && data.organizationDomain == authEmailDomain()
+        && data.createdByUid is string && data.createdByUid == request.auth.uid && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && isValidId(data.dispatchId)
+        && data.agentName is string && data.agentName.size() >= 2 && data.agentName.size() <= 120
+        && data.provider is string && data.provider.size() >= 2 && data.provider.size() <= 120
+        && data.type is string && data.type in ['escrow_intent', 'checkout_topup', 'connect_payout']
+        && data.stripeObjectId is string && data.stripeObjectId.size() <= 120
+        && data.status is string && data.status in ['requires_capture', 'requires_payment_method', 'succeeded', 'canceled', 'pending']
+        && data.amountCents is int && data.amountCents >= 1000 && data.amountCents <= 5000000
+        && data.platformFeeCents is int && data.platformFeeCents >= 0 && data.platformFeeCents <= 5000000
+        && data.providerPayoutCents is int && data.providerPayoutCents >= 0 && data.providerPayoutCents <= 5000000
+        && data.currency is string && data.currency == 'usd'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMicropaymentReceipt(data) {
+      return data.keys().hasAll([
+          'id', 'organizationDomain', 'createdByUid', 'protocol', 'rail',
+          'network', 'agentId', 'agentName', 'mcpServerSlug', 'toolName',
+          'amountUsd', 'atomicUnits', 'asset', 'status', 'challengeId',
+          'transactionRef', 'latencyMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'organizationDomain', 'createdByUid', 'protocol', 'rail',
+          'network', 'agentId', 'agentName', 'mcpServerSlug', 'toolName',
+          'amountUsd', 'atomicUnits', 'asset', 'status', 'challengeId',
+          'transactionRef', 'latencyMs', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.organizationDomain is string && data.organizationDomain.size() >= 4 && data.organizationDomain.size() <= 128
+        && data.organizationDomain == authEmailDomain()
+        && data.createdByUid is string && data.createdByUid == request.auth.uid && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.protocol is string && data.protocol in ['MPP', 'x402']
+        && data.rail is string && data.rail.size() >= 2 && data.rail.size() <= 64
+        && data.network is string && data.network.size() >= 2 && data.network.size() <= 64
+        && isValidId(data.agentId)
+        && data.agentName is string && data.agentName.size() >= 2 && data.agentName.size() <= 120
+        && data.mcpServerSlug is string && data.mcpServerSlug.size() >= 2 && data.mcpServerSlug.size() <= 80
+        && data.toolName is string && data.toolName.size() >= 2 && data.toolName.size() <= 80
+        && data.amountUsd is number && data.amountUsd >= 0.001 && data.amountUsd <= 25
+        && data.atomicUnits is string && data.atomicUnits.size() >= 1 && data.atomicUnits.size() <= 32
+        && data.asset is string && data.asset in ['USDC', 'USD', 'SAT']
+        && data.status is string && data.status in ['settled', 'rejected']
+        && data.challengeId is string && data.challengeId.size() >= 4 && data.challengeId.size() <= 120
+        && data.transactionRef is string && data.transactionRef.size() >= 4 && data.transactionRef.size() <= 160
+        && data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 60000
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Strictly owner-isolated PII profile
+    match /users/{userId}/private/profile {
+      allow get: if isBusinessAccount()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+
+      allow create: if isBusinessAccount()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPrivateProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isBusinessAccount()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPrivateProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().organizationDomain == existing().organizationDomain
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Business Organizations (domain-scoped workspace root)
+    match /organizations/{orgId} {
+      allow get: if isBusinessAccount()
+        && isValidId(orgId)
+        && existing().domain == authEmailDomain();
+
+      allow list: if isBusinessAccount()
+        && resource.data.domain == authEmailDomain();
+
+      allow create: if isBusinessAccount()
+        && isValidId(orgId)
+        && isValidBusinessOrganization(incoming())
+        && incoming().orgId == orgId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isBusinessAccount()
+        && isValidId(orgId)
+        && isValidBusinessOrganization(incoming())
+        && existing().domain == authEmailDomain()
+        && existing().createdByUid == request.auth.uid
+        && incoming().orgId == existing().orgId
+        && incoming().domain == existing().domain
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Non-PII organization membership registry
+      match /members/{userId} {
+        allow get: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(userId)
+          && existing().organizationDomain == authEmailDomain()
+          && (request.auth.uid == userId || isOrgMember(orgId));
+
+        allow list: if isBusinessAccount()
+          && resource.data.organizationDomain == authEmailDomain()
+          && resource.data.uid == request.auth.uid;
+
+        allow create: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidOrganizationMember(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/organizations/$(orgId));
+
+        allow update: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidOrganizationMember(incoming())
+          && incoming().uid == existing().uid
+          && incoming().organizationDomain == existing().organizationDomain
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // Persisted Enterprise Dispatches (Master Gate + Terminal State Lock)
+      match /dispatches/{dispatchId} {
+        allow get: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(dispatchId)
+          && existing().organizationDomain == authEmailDomain()
+          && isOrgMember(orgId);
+
+        allow list: if isBusinessAccount()
+          && resource.data.organizationDomain == authEmailDomain()
+          && resource.data.createdByUid == request.auth.uid;
+
+        allow create: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(dispatchId)
+          && isValidDispatchRecord(incoming())
+          && incoming().id == dispatchId
+          && incoming().state in ['submitted', 'matched', 'working']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isOrgMember(orgId);
+
+        allow update: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(dispatchId)
+          && isValidDispatchRecord(incoming())
+          && existing().createdByUid == request.auth.uid
+          && existing().state != 'completed' && existing().state != 'canceled'
+          && incoming().id == existing().id
+          && incoming().organizationDomain == existing().organizationDomain
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().escrowUsd == existing().escrowUsd
+          && incoming().platformFeeUsd == existing().platformFeeUsd
+          && incoming().providerPayoutUsd == existing().providerPayoutUsd
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isOrgMember(orgId)
+          && (
+            // Action: Advance A2A lifecycle & sync Stripe payment status
+            incoming().diff(existing()).affectedKeys().hasOnly(['state', 'progressPct', 'stripePaymentStatus', 'updatedAt'])
+            ||
+            // Action: Attach newly created Stripe PaymentIntent reference
+            (
+              existing().stripePaymentIntentId == ''
+              && incoming().diff(existing()).affectedKeys().hasOnly(['stripePaymentIntentId', 'stripePaymentStatus', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Stripe Payment & Escrow Ledger (Master Gate + Atomicity + Terminal Lock)
+      match /payments/{paymentId} {
+        allow get: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(paymentId)
+          && existing().organizationDomain == authEmailDomain()
+          && isOrgMember(orgId);
+
+        allow list: if isBusinessAccount()
+          && resource.data.organizationDomain == authEmailDomain()
+          && resource.data.createdByUid == request.auth.uid;
+
+        allow create: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(paymentId)
+          && isValidStripePaymentRecord(incoming())
+          && incoming().id == paymentId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isOrgMember(orgId)
+          && (
+            incoming().type != 'escrow_intent'
+            || existsAfter(/databases/$(database)/documents/organizations/$(orgId)/dispatches/$(incoming().dispatchId))
+          );
+
+        allow update: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(paymentId)
+          && isValidStripePaymentRecord(incoming())
+          && existing().createdByUid == request.auth.uid
+          && existing().status != 'succeeded' && existing().status != 'canceled'
+          && incoming().id == existing().id
+          && incoming().organizationDomain == existing().organizationDomain
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().dispatchId == existing().dispatchId
+          && incoming().amountCents == existing().amountCents
+          && incoming().platformFeeCents == existing().platformFeeCents
+          && incoming().providerPayoutCents == existing().providerPayoutCents
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isOrgMember(orgId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stripeObjectId', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // Immutable HTTP 402 Pay-Per-Call Receipts (MPP & x402)
+      match /micropayments/{receiptId} {
+        allow get: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(receiptId)
+          && existing().organizationDomain == authEmailDomain()
+          && isOrgMember(orgId);
+
+        allow list: if isBusinessAccount()
+          && resource.data.organizationDomain == authEmailDomain()
+          && resource.data.createdByUid == request.auth.uid;
+
+        allow create: if isBusinessAccount()
+          && isValidId(orgId)
+          && isValidId(receiptId)
+          && isValidMicropaymentReceipt(incoming())
+          && incoming().id == receiptId
+          && incoming().createdAt == request.time
+          && isOrgMember(orgId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}
